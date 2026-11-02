@@ -1,0 +1,7 @@
+# 缓存 / 临时 / 凭据
+__pycache__/
+*.pyc
+*.log
+*.swp
+.DS_Store
+/tmp/
