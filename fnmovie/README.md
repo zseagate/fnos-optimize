@@ -20,6 +20,8 @@
 
 电视直播源：`https://cdn.jsdelivr.net/gh/zilong7728/Collect-IPTV@main/best_sorted.m3u`
 
+> 完整来源清单见 `sources.md`。
+
 ## 架构
 
 ```
