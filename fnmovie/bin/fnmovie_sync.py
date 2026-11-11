@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""fnMovie IPTV 同步：维持"综合直播(BBC/CNN) + 春节联欢晚会"两个库。
+"""fnMovie IPTV 同步：维持"综合直播(BBC/CNN) + 春节联欢晚会 + 电视直播"三个库。
 
 - 综合直播：BBC News（akamaized 直连）和 CNN International（走本地拉平
   /cnn.m3u8，避免 fnMovie 播 master 相对路径失败）。
 - 春节联欢晚会：沿用用户原先 22 个春晚条目（备份库 220930）。
-- 删除 电影频道 / 体育直播 / 国际频道。
+- 电视直播：zilong7728/Collect-IPTV 的 best_sorted.m3u（587 条，央视/卫视/
+  各省/电影/体育/港澳台等分组），全部保留，按分组映射分类。
+- 删除 电影频道 / 体育直播 / 国际频道（历史遗留）。
 - 逐条探活，只保留可播放的；按 fnMovie 导入格式直接写库（它的自动刷新
   不可靠）。幂等可重复执行。
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 import concurrent.futures as cf
 import hashlib
 import os
+import re
 import sqlite3
 import ssl
 import time
@@ -28,13 +31,25 @@ ALL_BACKUP = "/root/fnmovie-backup/trimmedia.db.libraries.20261101_223031"
 SRV = Path("/opt/fnmovie-iptv/srv")
 CHINESE_M3U = SRV / "chinese.m3u8"
 GALA_M3U = SRV / "gala.m3u8"
+COLLECT_M3U = SRV / "collect.m3u8"
+COLLECT_URL = "https://cdn.jsdelivr.net/gh/zilong7728/Collect-IPTV@main/best_sorted.m3u"
 USER = "7b680fa9347c4aa6a5810e91b2ce93be"
 CN_LIB = "3e4af7c84e724c5f81827d5cedb0879a"           # 综合直播
+COLLECT_LIB = "44dcce43075d427ca96ceb18259d8066"      # 电视直播
 DEL_LIBS = [
-    "122d3f88b4c746388bbb19f3ef51584d",   # 电影频道
-    "7d3b63f377624141a5e3cc9d57bc807f",   # 体育直播
-    "9c46f06646964977b9796ff8ed064161",   # 国际频道
+    "122d3f88b4c746388bbb19f3ef51584d",   # 电影频道（历史遗留）
+    "7d3b63f377624141a5e3cc9d57bc807f",   # 体育直播（历史遗留）
+    "9c46f06646964977b9796ff8ed064161",   # 国际频道（历史遗留）
 ]
+# 分组 -> fnMovie Genre 分类（沿用库里既有分类编码）
+GROUP_GENRE = {
+    "新闻频道": "32", "体育频道": "101", "影视频道": "16",
+    "少儿动漫": "111", "纪录人文": "6", "音乐频道": "12",
+    "戏曲综艺": "105", "文旅频道": "105", "央视频道": "105",
+    "卫视频道": "105", "港澳台频道": "105",
+}
+DEFAULT_GENRE = "105"   # 综合/地方
+OTHER_GENRE = "106"     # 其他/默认
 CNN_URL = "http://192.168.10.100:18080/cnn.m3u8"
 CNN_MEDIA = "21656301cb52fc1dcd2eecaacece0f4c901a991931c31c44c313544012b1bc95"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -110,6 +125,42 @@ def read_bbccnn() -> list[tuple[str, str, str, int]]:
             rows.append((g[0], name, m[0], m[1]))
     c.close()
     return rows
+
+
+def read_collect() -> list[tuple[str, str, str]]:
+    """拉取 Collect-IPTV best_sorted.m3u，返回 [(title, url, group)]。
+
+    去掉 tvg-logo/tvg-id 等元数据（避免 fnMovie 逐台下载台标 403 风暴）；
+    按 URL 去重（同一流在多个分组/名称下重复，保留首个）。
+    """
+    req = urllib.request.Request(COLLECT_URL, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        text = r.read().decode("utf-8", "ignore")
+    out, seen = [], set()
+    group, name = "", ""
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith("#EXTINF"):
+            g = re.search(r'group-title="([^"]*)"', s)
+            group = g.group(1) if g else ""
+            name = s.rsplit(",", 1)[1].strip() if "," in s else ""
+            continue
+        if s.startswith("#"):
+            continue
+        if s.startswith(("http://", "https://")) and s not in seen:
+            seen.add(s)
+            out.append((name or "未命名", s, group))
+    return out
+
+
+def genre_of(group: str) -> str:
+    if group in GROUP_GENRE:
+        return GROUP_GENRE[group]
+    if group == "其他频道":
+        return OTHER_GENRE
+    return DEFAULT_GENRE
 
 
 def delete_library(cur, lib: str) -> None:
@@ -195,15 +246,19 @@ def main() -> None:
 
     gala = read_gala()
     bbcnn = read_bbccnn()
-    log("春晚 %d 条，BBC/CNN 媒体 %d 条" % (len(gala), len(bbcnn)))
+    collect = read_collect()
+    log("春晚 %d 条，BBC/CNN 媒体 %d 条，电视直播(Collect) %d 条"
+        % (len(gala), len(bbcnn), len(collect)))
 
-    # 探活：春晚 + BBC/CNN 上游（CNN 用本地代理无需探上游）
+    # 探活：春晚 + BBC/CNN 上游 + 电视直播（CNN 用本地代理无需探上游）
     urls = sorted({u for _, _, u in gala} | {p for _, _, _, p in bbcnn
-                                            if "cloudfront" not in p})
+                                            if "cloudfront" not in p}
+                  | {u for _, u, _ in collect})
     log("探活 %d 个地址……" % len(urls))
     ok = probe(urls)
 
     good_gala = [(g, t, u) for g, t, u in gala if ok.get(u)]
+    good_collect = [(t, u, g) for t, u, g in collect if ok.get(u)]
     # BBC/CNN：CNN 主媒体改走本地代理；BBC 直连保持。
     # 只保留探活可用的媒体（fastly 整机 403 会被探活剔除，避免"切换无法播放"）。
     entries = []
@@ -212,8 +267,9 @@ def main() -> None:
             mp = CNN_URL
         if mp == CNN_URL or ok.get(mp):
             entries.append((ig, title, mg, mp))
-    log("春晚可用 %d/%d；BBC/CNN 保留 %d 条媒体（剔除探活失败）"
-        % (len(good_gala), len(gala), len(entries)))
+    log("春晚可用 %d/%d；BBC/CNN 保留 %d 条媒体（剔除探活失败）；电视直播可用 %d/%d"
+        % (len(good_gala), len(gala), len(entries),
+           len(good_collect), len(collect)))
 
     # 写播放列表
     def write_m3u(path: Path, group: str, rows: list[tuple[str, str]]) -> None:
@@ -234,7 +290,14 @@ def main() -> None:
             ch_rows.append((title, mp))
             break
     write_m3u(CHINESE_M3U, "综合", ch_rows)
-    log("已写 chinese.m3u8（%d）和 gala.m3u8（%d）" % (len(ch_rows), len(good_gala)))
+    # 电视直播列表：保留各分组 group-title
+    cbody = ["#EXTM3U"]
+    for t, u, g in good_collect:
+        cbody.append('#EXTINF:-1 group-title="%s",%s' % (g or "其他", t))
+        cbody.append(u)
+    COLLECT_M3U.write_text("\n".join(cbody) + "\n", encoding="utf-8")
+    log("已写 chinese.m3u8（%d）、gala.m3u8（%d）、collect.m3u8（%d）"
+        % (len(ch_rows), len(good_gala), len(good_collect)))
 
     conn = sqlite3.connect(DB)
     cur = conn.cursor()
@@ -245,9 +308,10 @@ def main() -> None:
         upsert_library(cur, CN_LIB, "综合直播", "http://1.1.1.246:18080/chinese.m3u8")
         gala_lib = uuid.uuid4().hex
         upsert_library(cur, gala_lib, "春节联欢晚会", "http://1.1.1.246:18080/gala.m3u8")
+        upsert_library(cur, COLLECT_LIB, "电视直播", "http://1.1.1.246:18080/collect.m3u8")
 
         # 清空待导入库的旧频道
-        for lib in (CN_LIB, gala_lib):
+        for lib in (CN_LIB, gala_lib, COLLECT_LIB):
             ch = [r[0] for r in cur.execute(
                 "select item_guid from item_ancestor where ancestor_guid=?", (lib,))]
             for table, col in [("item_tag", "item_guid"), ("item_ancestor", "item_guid"),
@@ -271,9 +335,16 @@ def main() -> None:
             import_channel(cur, gala_lib, g, t, hashlib.sha256(u.encode()).hexdigest(),
                            u, "106", n2 + 1, 0)
             n2 += 1
+        n3 = 0
+        for t, u, g in good_collect:
+            item_g = hashlib.sha256(("ch:" + u).encode()).hexdigest()
+            media_g = hashlib.sha256(("md:" + u).encode()).hexdigest()
+            import_channel(cur, COLLECT_LIB, item_g, t, media_g, u,
+                           genre_of(g), n3 + 1, 0)
+            n3 += 1
 
         now = int(time.time() * 1000)
-        for lib, n in ((CN_LIB, n1), (gala_lib, n2)):
+        for lib, n in ((CN_LIB, n1), (gala_lib, n2), (COLLECT_LIB, n3)):
             cur.execute("""update mediadb_config set
                 iptv_last_refresh_time=?, iptv_last_success_time=?,
                 iptv_last_refresh_status='success', iptv_last_error='',
@@ -281,7 +352,7 @@ def main() -> None:
                 iptv_refresh_enabled=0, update_time=?
                 where item_guid=?""", (now, now, n, n, now, lib))
         conn.commit()
-        log("导入综合 %d、春晚 %d" % (n1, n2))
+        log("导入综合 %d、春晚 %d、电视直播 %d" % (n1, n2, n3))
         for r in conn.execute("""select i.title, c.iptv_source_url,
                                  (select count(*) from item_ancestor a
                                   where a.ancestor_guid=i.guid)

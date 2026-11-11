@@ -14,8 +14,11 @@
 |---|---|---|
 | 综合直播 | BBC News（akamaized 直连）+ CNN International（本地代理） | 32（新闻） |
 | 春节联欢晚会 | 1987—2025 各年春晚，探活保留可播 | 106（其他/默认） |
+| 电视直播 | zilong7728/Collect-IPTV `best_sorted.m3u`（587 条，央视/卫视/各省/电影/体育/港澳台等分组，URL 去重后约 557） | 按分组映射（新闻32/体育101/电影16/少儿111/纪录6/音乐12/综合105/其他106） |
 
-其余库（电影频道 / 体育直播 / 国际频道）一律删除。
+其余历史遗留库（电影频道 / 体育直播 / 国际频道）一律删除。
+
+电视直播源：`https://cdn.jsdelivr.net/gh/zilong7728/Collect-IPTV@main/best_sorted.m3u`
 
 ## 架构
 
@@ -36,6 +39,8 @@
 - **`bin/fnmovie_sync.py`** —— 唯一同步入口：探活（40 并发/8s 超时/Range 0-2047）→
   只保留可播 → 写 `srv/*.m3u8` → 停影视 → 按 fnMovie 导入格式写库
   （item/item_media/item_ancestor/item_tag/item_user）→ 启影视。幂等可重复执行。
+  - 维护三个库：综合直播 / 春节联欢晚会 / 电视直播（Collect-IPTV）。
+  - 电视直播按分组 `group-title` 映射到 fnMovie 分类，保留各分组；URL 去重。
   - 探活结果同时应用于 BBC/CNN：**fastly 主机整体 403（国内不可达）会被自动剔除**，
     不会留下“手动切换无法播放”的死线路。
   - CNN 主媒体固定改写为本地代理地址。
