@@ -27,6 +27,8 @@ fnos-optimize/
 - **fnmovie/** —— 飞牛影视电视直播优化（2026-11 首版）。核心：直接写库绕过
   不可靠的 IPTV 导入、本地 HLS 网关解决 master 相对路径 / 国外 CDN 不可达、
   每日自动探活剔除失效频道。详见 `fnmovie/README.md`。
+- **boxadb/** —— 盒子助手网页版（Docker 版，`wukongdaily/boxadb`），面向电视/
+  盒子的网页 ADB 助手，NAS 常驻。详见 `boxadb/README.md`。
 
 ## 约定
 

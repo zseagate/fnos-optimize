@@ -1,0 +1,20 @@
+# 盒子助手 BoxADB · NAS 部署示例：docker compose up -d
+# 必须 host 网络（否则盒子把 adb 授权记到 docker0，会 offline/未授权）
+services:
+  boxadb:
+    image: wukongdaily/boxadb:latest
+    container_name: boxadb
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      BRIDGE_HOST: 0.0.0.0
+      BRIDGE_PORT: "8765"
+      BRIDGE_HTTPS_PORT: "8766"
+      BRIDGE_PRIVATE_ONLY: "1"
+      BRIDGE_STATE_DIR: /data
+      BRIDGE_TLS_HOSTS: "192.168.10.100"
+    volumes:
+      - boxadb-data:/data
+
+volumes:
+  boxadb-data:
