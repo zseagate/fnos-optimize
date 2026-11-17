@@ -5,8 +5,9 @@
 - 综合直播：BBC News（akamaized 直连）和 CNN International（走本地拉平
   /cnn.m3u8，避免 fnMovie 播 master 相对路径失败）。
 - 春节联欢晚会：沿用用户原先 22 个春晚条目（备份库 220930）。
-- 电视直播：zilong7728/Collect-IPTV 的 best_sorted.m3u（587 条，央视/卫视/
-  各省/电影/体育/港澳台等分组），全部保留，按分组映射分类。
+- 电视直播：zseagate/iptv-app-backup 私有仓库 playlist/merged.m3u（1225 条，
+  央视/卫视/各省/海外/体育/电影/纪录等）。仓库私有、NAS 无法直连拉取，故由
+  Mac 侧把源下进仓库 srv/live.m3u8，deploy 推到 NAS 本地，同步脚本读本地文件。
 - 删除 电影频道 / 体育直播 / 国际频道（历史遗留）。
 - 逐条探活，只保留可播放的；按 fnMovie 导入格式直接写库（它的自动刷新
   不可靠）。幂等可重复执行。
@@ -32,7 +33,9 @@ SRV = Path("/opt/fnmovie-iptv/srv")
 CHINESE_M3U = SRV / "chinese.m3u8"
 GALA_M3U = SRV / "gala.m3u8"
 COLLECT_M3U = SRV / "collect.m3u8"
-COLLECT_URL = "https://cdn.jsdelivr.net/gh/zilong7728/Collect-IPTV@main/best_sorted.m3u"
+# 电视直播源：由 Mac 侧从 zseagate/iptv-app-backup playlist/merged.m3u 拉取，
+# 经 deploy 推送到 NAS 本地；同步脚本读此文件（私有仓库不能直连拉取）。
+LIVE_SRC_FILE = SRV / "live.m3u8"
 USER = "7b680fa9347c4aa6a5810e91b2ce93be"
 CN_LIB = "3e4af7c84e724c5f81827d5cedb0879a"           # 综合直播
 COLLECT_LIB = "44dcce43075d427ca96ceb18259d8066"      # 电视直播
@@ -43,13 +46,13 @@ DEL_LIBS = [
 ]
 # 分组 -> fnMovie Genre 分类（沿用库里既有分类编码）
 GROUP_GENRE = {
-    "新闻频道": "32", "体育频道": "101", "影视频道": "16",
+    "新闻频道": "32", "体育频道": "101", "电影频道": "16",
     "少儿动漫": "111", "纪录人文": "6", "音乐频道": "12",
     "戏曲综艺": "105", "文旅频道": "105", "央视频道": "105",
-    "卫视频道": "105", "港澳台频道": "105",
+    "卫视频道": "105", "港澳台频道": "105", "生活频道": "105",
 }
 DEFAULT_GENRE = "105"   # 综合/地方
-OTHER_GENRE = "106"     # 其他/默认
+OTHER_GENRE = "106"     # 其他/默认（含海外频道）
 CNN_URL = "http://192.168.10.100:18080/cnn.m3u8"
 CNN_MEDIA = "21656301cb52fc1dcd2eecaacece0f4c901a991931c31c44c313544012b1bc95"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -128,14 +131,12 @@ def read_bbccnn() -> list[tuple[str, str, str, int]]:
 
 
 def read_collect() -> list[tuple[str, str, str]]:
-    """拉取 Collect-IPTV best_sorted.m3u，返回 [(title, url, group)]。
+    """读取本地电视直播源（iptv-app-backup merged.m3u），返回 [(title, url, group)]。
 
     去掉 tvg-logo/tvg-id 等元数据（避免 fnMovie 逐台下载台标 403 风暴）；
     按 URL 去重（同一流在多个分组/名称下重复，保留首个）。
     """
-    req = urllib.request.Request(COLLECT_URL, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        text = r.read().decode("utf-8", "ignore")
+    text = LIVE_SRC_FILE.read_text(encoding="utf-8", errors="ignore")
     out, seen = [], set()
     group, name = "", ""
     for line in text.splitlines():
@@ -158,7 +159,7 @@ def read_collect() -> list[tuple[str, str, str]]:
 def genre_of(group: str) -> str:
     if group in GROUP_GENRE:
         return GROUP_GENRE[group]
-    if group == "其他频道":
+    if group == "其他频道" or group.startswith("海外"):
         return OTHER_GENRE
     return DEFAULT_GENRE
 
@@ -246,8 +247,11 @@ def main() -> None:
 
     gala = read_gala()
     bbcnn = read_bbccnn()
+    if not LIVE_SRC_FILE.exists():
+        raise SystemExit("缺少电视直播源文件 %s（先跑 deploy 推送 live.m3u8）"
+                         % LIVE_SRC_FILE)
     collect = read_collect()
-    log("春晚 %d 条，BBC/CNN 媒体 %d 条，电视直播(Collect) %d 条"
+    log("春晚 %d 条，BBC/CNN 媒体 %d 条，电视直播(iptv-app-backup) %d 条"
         % (len(gala), len(bbcnn), len(collect)))
 
     # 探活：春晚 + BBC/CNN 上游 + 电视直播（CNN 用本地代理无需探上游）

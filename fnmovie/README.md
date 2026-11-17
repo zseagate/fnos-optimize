@@ -14,11 +14,11 @@
 |---|---|---|
 | 综合直播 | BBC News（akamaized 直连）+ CNN International（本地代理） | 32（新闻） |
 | 春节联欢晚会 | 1987—2025 各年春晚，探活保留可播 | 106（其他/默认） |
-| 电视直播 | zilong7728/Collect-IPTV `best_sorted.m3u`（587 条，央视/卫视/各省/电影/体育/港澳台等分组，URL 去重后约 557） | 按分组映射（新闻32/体育101/电影16/少儿111/纪录6/音乐12/综合105/其他106） |
+| 电视直播 | zseagate/iptv-app-backup `playlist/merged.m3u`（1225 条，央视/卫视/各省/海外/体育/电影/纪录等，URL 无重复） | 按分组映射（新闻32/体育101/电影16/少儿111/纪录6/音乐12/综合105/海外及其他106） |
 
 其余历史遗留库（电影频道 / 体育直播 / 国际频道）一律删除。
 
-电视直播源：`https://cdn.jsdelivr.net/gh/zilong7728/Collect-IPTV@main/best_sorted.m3u`
+电视直播源：`zseagate/iptv-app-backup` 私有仓库 `playlist/merged.m3u`（Mac 侧经 `gh api` 拉取 → `srv/live.m3u8` → deploy 推 NAS → 同步读本地文件）
 
 > 完整来源清单见 `sources.md`。
 
