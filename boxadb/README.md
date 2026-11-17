@@ -39,6 +39,15 @@ docker run -d --name boxadb --restart unless-stopped \
   开放“生成连接盒子密钥”的能力，所以必须用 https 打开）。
 - 填盒子 IP（端口 5555 自动补）→「连接设备」→ 装 APK / 终端 / 遥控 / 截图 / 重启。
 
+> ⚠️ **boxadb 固定使用 ADB 5555 端口**（前端输入框只填 IP）。盒子 adbd 若在其它
+> 端口（如本机创维 E9000V22C 原为 60001），需先切到 5555：
+> `adb connect <box>:60001 && adb -s <box>:60001 tcpip 5555`。
+
+### 本机盒子（已切到 5555）
+
+- **创维 E9000V22C**：`192.168.10.165:5555`（原 60001，已 `tcpip 5555`）。
+- 若提示“设备未授权”，到盒子屏幕上允许调试授权（RSA 指纹弹窗）。
+
 ## 运维
 
 - 状态：`docker ps --filter name=boxadb`；日志：`docker logs -f boxadb`
