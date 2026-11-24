@@ -92,3 +92,34 @@ bash deploy_from_mac.sh
 - 手动跑一次同步（会停影视再启）：`sudo bash /opt/fnmovie-iptv/bin/sync_run.sh`
 - 看同步日志：`tail -f /opt/fnmovie-iptv/logs/sync.log`
 - 重启网关：`sudo systemctl restart fnmovie-iptv-web.service`
+
+## 关键操作要点（踩坑记录）
+
+- **影视停/启必须走 App Center**：`appcenter-cli stop/start trim.media`。App Center
+  以 pid 文件（`/usr/local/apps/@appdata/trim.media/trim.media.pid`）+ 状态为准。
+  若用 `pkill` + `setsid nohup ./trim-media ...` 自己拉起，pid 文件不更新、没有
+  Starting 记录 → 影视显示"未启动"，**必须手动点开启**才可用。这正是 `restart_fnmovie.sh`
+  改用 `appcenter-cli` 的原因（见 git 记录 2026-11-24）。
+  - `appcenter-cli start trim.media` 会阻塞数秒并打印 `starting...`，正常结束即
+    `status=running`；`appcenter-cli list` 可看所有应用状态。
+- **改库前先备份**：`cp /usr/local/apps/@appdata/trim.media/database/trimmedia.db
+  /root/fnmovie-backup/trimmedia.db.$(date +%Y%m%d_%H%M%S)`。回滚 = 停影视 → 还原 db
+  → `restart_fnmovie.sh`。
+- **播放列表规范化**（写 `srv/*.m3u8` 时）：去 `tvg-logo/tvg-id/tvg-name/tvg-country`
+  元数据（否则 fnMovie 逐台下台标触发 403 重试风暴，导入卡几小时）；按 URL 去重；
+  `group-title` 归一化为已知中文分组（电影/体育/新闻/音乐/少儿/纪录/央视/卫视/综合），
+  与 `fnmovie_sync.py` 的 `GROUP_GENRE` 对应。
+- **探活策略**：40 并发 / 8s 超时 / `Range: bytes=0-2047`，只保留可播，剔除 404/死链/403。
+  每日 04:17 全量重探，结果不缓存。源会波动（电影 568/547、电视直播 640→797 等）。
+- **源更新流程**（电视直播源现已来自 hypnotix 公开仓库）：Mac 侧
+  `bash fnmovie/fetch_live_source.sh`（克隆 hypnotix + `merge_live.py` 合并）
+  → 提交 `srv/live.m3u8` → `deploy_from_mac.sh` 推 NAS。每日定时只读 NAS 本地
+  `live.m3u8`，不自动拉上游。
+
+## 维护记录
+
+- 2026-11-24：电视直播源由 `zseagate/iptv-app-backup`（私有）改为
+  `zseagate/hypnotix`（公开）`playlists/iptvorg{cn,zh,hk,tw,movies,sports}.m3u`
+  合并（1487 条，探活保留 797）；`restart_fnmovie.sh`/`sync_run.sh` 改用
+  `appcenter-cli stop/start`，同步后影视无需手动开启。改动前备份：
+  `/root/fnmovie-backup/trimmedia.db.pre_hypnotix_20261124_105711`。
