@@ -5,7 +5,7 @@
 - 综合直播：BBC News（akamaized 直连）和 CNN International（走本地拉平
   /cnn.m3u8，避免 fnMovie 播 master 相对路径失败）。
 - 春节联欢晚会：沿用用户原先 22 个春晚条目（备份库 220930）。
-- 电视直播：zseagate/iptv-app-backup 私有仓库 playlist/merged.m3u（1225 条，
+- 电视直播：hypnotix 仓库 playlists/iptv-org 合并（1487 条，
   央视/卫视/各省/海外/体育/电影/纪录等）。仓库私有、NAS 无法直连拉取，故由
   Mac 侧把源下进仓库 srv/live.m3u8，deploy 推到 NAS 本地，同步脚本读本地文件。
 - 删除 电影频道 / 体育直播 / 国际频道（历史遗留）。
@@ -33,7 +33,7 @@ SRV = Path("/opt/fnmovie-iptv/srv")
 CHINESE_M3U = SRV / "chinese.m3u8"
 GALA_M3U = SRV / "gala.m3u8"
 COLLECT_M3U = SRV / "collect.m3u8"
-# 电视直播源：由 Mac 侧从 zseagate/iptv-app-backup playlist/merged.m3u 拉取，
+# 电视直播源：由 hypnotix 仓库 playlists/ 合并后部署，
 # 经 deploy 推送到 NAS 本地；同步脚本读此文件（私有仓库不能直连拉取）。
 LIVE_SRC_FILE = SRV / "live.m3u8"
 USER = "7b680fa9347c4aa6a5810e91b2ce93be"
@@ -141,7 +141,7 @@ def read_bbccnn() -> list[tuple[str, str, str, int]]:
 
 
 def read_collect() -> list[tuple[str, str, str]]:
-    """读取本地电视直播源（iptv-app-backup merged.m3u），返回 [(title, url, group)]。
+    """读取本地电视直播源（hypnotix merged-live.m3u8），返回 [(title, url, group)]。
 
     去掉 tvg-logo/tvg-id 等元数据（避免 fnMovie 逐台下载台标 403 风暴）；
     按 URL 去重（同一流在多个分组/名称下重复，保留首个）。
@@ -261,7 +261,7 @@ def main() -> None:
         raise SystemExit("缺少电视直播源文件 %s（先跑 deploy 推送 live.m3u8）"
                          % LIVE_SRC_FILE)
     collect = read_collect()
-    log("春晚 %d 条，BBC/CNN 媒体 %d 条，电视直播(iptv-app-backup) %d 条"
+    log("春晚 %d 条，BBC/CNN 媒体 %d 条，电视直播(hypnotix) %d 条"
         % (len(gala), len(bbcnn), len(collect)))
 
     # 探活：春晚 + BBC/CNN 上游 + 电视直播（CNN 用本地代理无需探上游）

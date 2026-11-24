@@ -66,7 +66,9 @@ fnOS 的影视应用 fnMovie（`trim.media` / `trim-media`）支持 IPTV 直播�
 - fnMovie 库：`/usr/local/apps/@appdata/trim.media/database/trimmedia.db`（WAL）。
 - `item_media` 绑定数：`insert` 语句 16 列对应 7 个占位符（guid/item_guid/dir/path/
   file_hash/create_time/update_time），多传参数会 `Incorrect number of bindings`。
-- 进程：必须 `pkill -x trim-media` 精确匹配；重启用 `restart_fnmovie.sh`。
+- 进程：停/启走 `appcenter-cli stop/start trim.media`（会更新 pid 文件、状态置
+  `running`，同步后影视无需手动点开启）；仅 `appcenter-cli start` 失败才回退
+  `setsid nohup ./trim-media ...`，重启用 `restart_fnmovie.sh`。
 - `media_server.direct_link_enable=1, direct_link_allowed_level=1`（所有用户直连）。
 
 ## 定时任务

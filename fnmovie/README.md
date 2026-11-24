@@ -14,11 +14,12 @@
 |---|---|---|
 | 综合直播 | BBC News（akamaized 直连）+ CNN International（本地代理） | 32（新闻） |
 | 春节联欢晚会 | 1987—2025 各年春晚，探活保留可播 | 106（其他/默认） |
-| 电视直播 | zseagate/iptv-app-backup `playlist/merged.m3u`（1225 条，央视/卫视/各省/海外/体育/电影/纪录等，URL 无重复） | 按分组映射（新闻32/体育101/电影16/少儿111/纪录6/音乐12/综合105/海外及其他106） |
+| 电视直播 | `zseagate/hypnotix` 公开仓库 `playlists/iptvorg*.m3u` 合并（1487 条，电影/体育/央视/卫视/新闻/综合/纪录/少儿/音乐，URL 无重复） | 按分组映射（新闻32/体育101/电影16/少儿31/纪录6/音乐12/综合105/央视/卫视105） |
 
 其余历史遗留库（电影频道 / 体育直播 / 国际频道）一律删除。
 
-电视直播源：`zseagate/iptv-app-backup` 私有仓库 `playlist/merged.m3u`（Mac 侧经 `gh api` 拉取 → `srv/live.m3u8` → deploy 推 NAS → 同步读本地文件）
+电视直播源：`zseagate/hypnotix` 公开仓库 `playlists/`（`merge_live.py` 合并去重、
+去 `tvg-*` 元数据、归一化分组 → `srv/live.m3u8` → deploy 推 NAS → 同步读本地文件）
 
 > 完整来源清单见 `sources.md`。
 
@@ -46,10 +47,12 @@
   - 探活结果同时应用于 BBC/CNN：**fastly 主机整体 403（国内不可达）会被自动剔除**，
     不会留下“手动切换无法播放”的死线路。
   - CNN 主媒体固定改写为本地代理地址。
-- **`bin/sync_run.sh`** —— `pkill -x trim-media` → `fnmovie_sync.py` →
+- **`bin/sync_run.sh`** —— `appcenter-cli stop trim.media` → `fnmovie_sync.py` →
   `restart_fnmovie.sh`；任何失败都保证影视最终被拉起。
-- **`bin/restart_fnmovie.sh`** —— 影视 App 中心 `KillMode=process` 不会重启子进程，
-  需手动 kill 后自行 `setsid nohup ./trim-media ...` 启动并等待 8005。
+- **`bin/restart_fnmovie.sh`** —— 用 `appcenter-cli stop/start trim.media` 走影视
+  App Center 正规启停（会更新 pid 文件、状态置 `running`），同步后影视**无需手动
+  点开启**；仅当 `appcenter-cli start` 失败才回退 `setsid nohup ./trim-media ...`
+  并等待 8005。
 
 ## 关键实现点
 
