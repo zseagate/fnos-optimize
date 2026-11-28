@@ -1,0 +1,23 @@
+#!/bin/bash
+echo "=== Fan Control Status ==="
+echo "Module loaded: $(lsmod | grep it87 | wc -l)"
+echo "HWMon devices:"
+ls /sys/class/hwmon/ | while read d; do echo "  $d: $(cat /sys/class/hwmon/$d/name 2>/dev/null)"; done
+echo ""
+echo "=== CPU Fan (PWM3/FAN3) ==="
+echo "Enable mode: $(cat /sys/class/hwmon/hwmon6/pwm3_enable)"
+echo "Current PWM: $(cat /sys/class/hwmon/hwmon6/pwm3)"
+echo "Fan RPM: $(cat /sys/class/hwmon/hwmon6/fan3_input)"
+echo "Control temp (temp2): $(cat /sys/class/hwmon/hwmon6/temp2_input) m°C"
+echo ""
+echo "=== Auto Config ==="
+echo "Point1 (start): $(cat /sys/class/hwmon/hwmon6/pwm3_auto_point1_temp) m°C"
+echo "Point2: $(cat /sys/class/hwmon/hwmon6/pwm3_auto_point2_temp) m°C"
+echo "Point3 (max): $(cat /sys/class/hwmon/hwmon6/pwm3_auto_point3_temp) m°C"
+echo "Start PWM: $(cat /sys/class/hwmon/hwmon6/pwm3_auto_start)"
+echo "Slope: $(cat /sys/class/hwmon/hwmon6/pwm3_auto_slope)"
+echo "Temp channel: $(cat /sys/class/hwmon/hwmon6/pwm3_auto_channels_temp) (1=temp1, 2=temp2)"
+echo ""
+echo "=== Service Status ==="
+systemctl is-active pwm-fancontrol.service
+echo "fancontrol PID: $(pgrep -f fancontrol || echo 'not running')"
