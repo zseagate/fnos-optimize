@@ -1,0 +1,14 @@
+{
+  "fan": [
+    {
+      "name": "cpu_fan",
+      "tsysfs": "/sys/class/hwmon/hwmon6/temp2_input",
+      "fsysfs": "/sys/class/hwmon/hwmon6/fan3_input",
+      "start_speed": 32,
+      "start_temp": 40,
+      "max_speed": 255,
+      "temp_div": 16,
+      "verbose": false
+    }
+  ]
+}
