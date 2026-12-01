@@ -8,3 +8,4 @@ __pycache__/
 
 # 同步生成的过滤产物（源是 live.m3u8）
 fnmovie/srv/collect.m3u8
+wechat-articles/
